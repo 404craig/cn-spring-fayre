@@ -1,0 +1,6 @@
+# Internal working files: kept local, not published
+source/
+working/
+SCOPE.md
+CLAUDE.md
+.claude/
