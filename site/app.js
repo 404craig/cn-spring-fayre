@@ -390,22 +390,24 @@
     const vars = multi ? `<div class="vars">${d.items.map(i => `<div><span>${esc(i.name)}</span><span>${esc(i.size)} · RRP ${gbp(i.rrp)}</span></div>`).join("")}</div>` : "";
     return `<div class="card-in">
       <div class="photo"><div class="flags">${flags}</div>${photo}${credit}</div>
-      <div class="info">
+      <div class="info"><div class="info-top">
         <div class="codes"><span class="badge code">${d.code}</span><span class="badge">${esc(secById(d.section).title)}</span></div>
         <h2>${esc(d.title)}</h2>
         ${d.blurb ? `<p class="blurb">${esc(d.blurb)}</p>` : ""}
         ${facts}
         ${months.length ? mbar(months) : ""}
         ${vars}
-        <div class="tiers" data-tiers>${tiersHTML(d)}</div>
-        ${multi ? "" : `<div class="retail" data-retail>${retailHTML(d)}</div>`}
-        <div data-labelrow>${labelRowHTML(d)}</div>
+        </div><div class="card-foot">
+          ${multi ? "" : `<div class="retail" data-retail>${retailHTML(d)}</div>`}
+          <div data-labelrow>${labelRowHTML(d)}</div>
+          <div class="tiers" data-tiers>${tiersHTML(d)}</div>
+        </div>
       </div></div>`;
   }
   function labelRowHTML(d) {
     if (!hasQty(S.lines[d.code])) return "";
     const on = labelsOn(d.code);
-    return `<div class="labelrow"><span>Price labels for this deal: <b>${on ? "yes, 10p each" : "none"}</b>${S.lines[d.code].lab == null ? " (your usual choice)" : ""}</span>
+    return `<div class="labelrow"><span>Price labels: <b>${on ? "yes, 10p each" : "none"}</b></span>
       <div class="seg"><button data-act="lab" data-v="1" class="${on ? "on" : ""}">Labels</button><button data-act="lab" data-v="0" class="${on ? "" : "on"}">No labels</button></div></div>`;
   }
 

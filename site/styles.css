@@ -411,3 +411,21 @@ h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 .ordered-strip .th { width: 128px; height: 96px; border-radius: 14px; overflow: hidden; background: var(--sky-2); position: relative; }
 .ordered-strip .th img, .ordered-strip .th .ph { width: 100%; height: 100%; object-fit: cover; }
 .ordered-strip span { display: block; font-size: 13px; font-weight: 600; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Keep "Add a shelf" / "Add a trolley" in the same place on every card:
+   the tier boxes sit at the foot of the card, and each button at the foot of its box. */
+.card-foot { margin-top: auto; padding-top: 12px; }
+.card-foot .retail { margin-top: 0; }
+.card-foot .labelrow { margin: 10px 0 0; }
+.tier .add-btn, .tier .stepper { margin-top: auto; }
+.tier .tt { margin-bottom: 8px; }
+.tier .nudge { margin-bottom: 8px; }
+.tier.na { justify-content: center; }
+
+/* fixed foot: only the description scrolls, so the buttons never move */
+.info { overflow: hidden; padding-right: 0; }
+.info-top { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.card-foot { flex: none; margin-top: 0; }
+.labelrow { flex-wrap: nowrap; }
+.labelrow .seg { padding: 3px; }
+.labelrow .seg button { min-height: 38px; padding: 0 14px; font-size: 14px; }
