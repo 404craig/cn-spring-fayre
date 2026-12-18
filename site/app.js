@@ -92,7 +92,7 @@
   const KEY = "cnsf27:" + custId;
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; }
-  S.lines = S.lines || {}; S.weeks = S.weeks || []; if (S.labels == null) S.labels = true; S.details = S.details || {};
+  S.lines = S.lines || {}; S.weeks = S.weeks || []; if (S.labels == null) S.labels = true; S.details = S.details || {}; S.seen = S.seen || {};
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
   const line = code => S.lines[code] || { shelf: 0, trolley: 0 };
   // Labels: chosen once at the start (S.labels) and applied to every deal; a deal can be switched on its own (line.lab).
@@ -261,14 +261,14 @@
       const term = over ? over[0] : dealImg(d);
       return `<a class="tile${feature ? " feature" : ""}" href="#deck/${s.id}">${pic(term, name)}
         ${s.feature ? '<span class="flag badge home">Home-grown range</span>' : ""}${(n => n ? `<span class="count badge">${n} in your order</span>` : "")(s.deals.filter(x => hasQty(S.lines[x.code])).length)}
-        <div class="t"><b>${esc(s.title)}</b><span>${s.deals.length} deal${s.deals.length > 1 ? "s" : ""}${s.blurb && feature ? " · " + esc(s.blurb) : ""}</span></div></a>`;
+        ${(st => st.left ? `<span class="seenbar"><i style="width:${st.seen / st.total * 100}%"></i></span>` : `<span class="done-tick badge">✓ All seen</span>`)(seenStats(s.deals))}<div class="t"><b>${esc(s.title)}</b><span>${(st => st.seen ? `${st.seen} of ${st.total} seen` : `${st.total} deal${st.total > 1 ? "s" : ""}`)(seenStats(s.deals))}${s.blurb && feature ? " · " + esc(s.blurb) : ""}</span></div></a>`;
     };
     app.innerHTML = `<section class="screen">${topbar("Spring Fayre 2027", "Offers &amp; Promotions")}
       <div class="contents">
-        <div class="hello"><div><h1>Hello, ${esc(CUST.short || CUST.name)}</h1><p>Tap a section, then swipe through the deals. Or scan a QR code on any display.</p></div>
+        <div class="hello"><div><h1>Hello, ${esc(CUST.short || CUST.name)}</h1><p>Swipe page by page through every deal, jump to a section, or scan the QR code on any display.</p></div>
           <label class="search">${ICON.search}<input id="q" type="search" placeholder="Search plants or deal numbers" autocomplete="off" value="${esc(contents.q || "")}"></label></div>
         <div id="searchOut"></div>
-        <div id="browse">${orderedStrip()}
+        <div id="browse">${carryOn()}${orderedStrip()}
           <div class="sec-h"><h2>Offers</h2><span>Bundles, duos and full trolleys</span></div>
           <div class="tiles offers">${offers.map(s => tile(s)).join("")}</div>
 
@@ -297,6 +297,12 @@
     q.oninput = () => { contents.q = q.value; renderSearch(); };
     renderSearch();
   }
+  function carryOn() {
+    const st = seenStats(), next = firstUnseen();
+    const pct = st.seen / st.total * 100;
+    if (!next) return `<div class="carry"><div class="grow"><b>You've seen all ${st.total} deals</b><span>Swipe back through any section, or check your order.</span></div><a class="btn" href="#order">Review my order</a></div>`;
+    return `<div class="carry"><div class="grow"><b>${st.seen ? "Carry on through the catalogue" : "Walk through the catalogue"}</b><span>${st.seen ? `${st.seen} of ${st.total} deals seen · ${st.left} to go` : `${st.total} deals, one page at a time. Swipe to turn the page.`}</span><div class="bar"><i style="width:${pct}%"></i></div></div><a class="btn" href="#deck/${next.section}/${next.code}">${st.seen ? "Next deal I haven't seen" : "Start at page one"}</a></div>`;
+  }
   // Quick way back to every deal already in the order.
   function orderedStrip() {
     const codes = Object.keys(S.lines).filter(c => DEALS[c] && hasQty(S.lines[c]));
@@ -315,6 +321,12 @@
   }
 
   /* ---------- deck ---------- */
+  /* ---------- seen tracking: every buyer should see every deal ---------- */
+  const CATALOGUE = () => SECTIONS.flatMap(s => s.deals);
+  const isSeen = code => !!S.seen[code];
+  const seenStats = (deals = CATALOGUE()) => { const n = deals.filter(d => isSeen(d.code)).length; return { seen: n, total: deals.length, left: deals.length - n }; };
+  const firstUnseen = (after = -1) => { const all = CATALOGUE(); for (let k = 1; k <= all.length; k++) { const d = all[(after + k) % all.length]; if (!isSeen(d.code)) return d; } return null; };
+
   function deckList(id) {
     const fm = id.match(/^flower-(\d+)$/);
     if (fm) {
@@ -322,34 +334,81 @@
       return { title: "In flower in " + MONTHS[m], sub: "Every deal that flowers in " + MONTHS[m], deals: Object.values(DEALS).filter(d => d.kind !== "bundle" || d.section !== "top-sellers").filter(d => dealMonths(d).includes(m)) };
     }
     const s = secById(id); if (!s) return null;
-    return { title: s.title, sub: s.blurb, deals: s.deals };
+    // Sections are chapters of one continuous catalogue: swiping past the end of one carries on into the next.
+    return { all: true, deals: CATALOGUE(), first: s.deals[0].code };
+  }
+
+  function endCardHTML() {
+    const st = seenStats(), next = firstUnseen();
+    const bySec = SECTIONS.map(s => ({ s, left: s.deals.filter(d => !isSeen(d.code)).length })).filter(x => x.left);
+    return `<div class="card-in end-card"><div class="end-in">
+      <div class="eyebrow">End of the catalogue</div>
+      ${st.left ? `<h2>You've seen ${st.seen} of ${st.total} deals</h2><p>${st.left} still to look at, so you don't miss a good one:</p>
+        <div class="left-list">${bySec.map(x => `<a class="chip" href="#deck/${x.s.id}/${x.s.deals.find(d => !isSeen(d.code)).code}">${esc(x.s.title)} · ${x.left}</a>`).join("")}</div>
+        <div class="end-btns"><a class="btn" href="#deck/${next.section}/${next.code}">Show me the next one</a><a class="btn secondary" href="#order">Review my order</a></div>`
+      : `<h2>You've seen every deal</h2><p>That's all ${st.total} deals in the Spring Fayre catalogue. Time to check your order and pick your delivery weeks.</p>
+        <div class="end-btns"><a class="btn" href="#order">Review my order</a><a class="btn secondary" href="#contents">Back to contents</a></div>`}
+    </div></div>`;
   }
 
   function deck(id, code) {
     const L = deckList(id); if (!L) return go("#contents");
     renderBar(true);
-    const deals = L.deals;
-    let start = Math.max(0, deals.findIndex(d => d.code === code));
+    const deals = L.deals, N = deals.length, total = N + (L.all ? 1 : 0);
+    let start = Math.max(0, deals.findIndex(d => d.code === (code || L.first)));
+    let stripHTML = "", lastSec = null;
+    deals.forEach((d, i) => {
+      if (L.all && d.section !== lastSec) { lastSec = d.section; stripHTML += `<span class="strip-sep">${esc(secById(d.section).title)}</span>`; }
+      stripHTML += `<button data-i="${i}" class="${isSeen(d.code) ? "seen" : ""}" aria-label="${esc(d.title)}">${pic(dealImg(d), d.items[0].name)}${hasQty(S.lines[d.code]) ? '<span class="in"></span>' : ""}<span class="new"></span></button>`;
+    });
+    if (L.all) stripHTML += `<button data-i="${N}" class="end-thumb" aria-label="End of the catalogue">End</button>`;
     app.innerHTML = `<section class="deck-wrap">
       <header class="topbar"><a class="iconbtn" href="#contents" aria-label="Contents">${ICON.home}</a>
-        <div class="grow"><div class="title">${esc(L.title)}</div><div class="sub">${esc(L.sub || "")}</div></div>
-        <span class="pos" id="pos"></span>${custLogo()}</header>
-      <div class="deck" id="deck">${deals.length ? deals.map(d => `<article class="card" data-code="${d.code}">${cardHTML(d)}</article>`).join("") : `<div class="empty" style="margin:auto">No deals here yet.</div>`}</div>
+        <div class="grow"><div class="title" id="dTitle">${esc(L.title || "")}</div><div class="sub" id="dSub">${esc(L.sub || "")}</div></div>
+        <span class="pos" id="pos"></span>${custLogo()}
+        ${L.all ? `<div class="progress" aria-hidden="true"><i id="prog"></i></div>` : ""}</header>
+      <div class="deck" id="deck">${deals.map(d => `<article class="card${isSeen(d.code) ? " seen" : ""}" data-code="${d.code}">${cardHTML(d)}</article>`).join("")}${L.all ? `<article class="card" data-end>${endCardHTML()}</article>` : ""}</div>
       <div class="deck-nav">
         <button class="arrow" id="prev" aria-label="Previous deal">${ICON.back}</button>
-        <div class="strip" id="strip">${deals.map((d, i) => `<button data-i="${i}" aria-label="${esc(d.title)}">${pic(dealImg(d), d.items[0].name)}${line(d.code).shelf || line(d.code).trolley ? '<span class="in"></span>' : ""}</button>`).join("")}</div>
+        <div class="strip" id="strip">${stripHTML}</div>
+        ${L.all ? `<button class="chip jump" id="jump" hidden></button>` : ""}
         <button class="arrow" id="next" aria-label="Next deal">${ICON.next}</button>
       </div></section>`;
     const dk = $("#deck"), strip = $$("#strip button");
-    let cur = -1;
+    let cur = -1, seenT = null;
     const idx = () => Math.round(dk.scrollLeft / dk.clientWidth);
+    const refreshProgress = () => {
+      if (!L.all) return;
+      const st = seenStats();
+      $("#prog").style.width = (st.seen / st.total * 100) + "%";
+      const j = $("#jump"), nxt = firstUnseen(cur);
+      j.hidden = !st.left || !nxt; if (nxt) j.textContent = `${st.left} not seen · next one`;
+      j.onclick = () => nxt && goTo(deals.indexOf(nxt));
+      if (cur === N) $("[data-end]").innerHTML = endCardHTML();
+    };
     const setPos = () => {
-      const i = Math.min(deals.length - 1, Math.max(0, idx())); if (i === cur) return; cur = i;
-      $("#pos").textContent = `${i + 1} of ${deals.length}`;
+      const i = Math.min(total - 1, Math.max(0, idx())); if (i === cur) return; cur = i;
       strip.forEach((b, j) => b.classList.toggle("on", j === i));
       const sb = strip[i]; if (sb) sb.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
-      $("#prev").disabled = i === 0; $("#next").disabled = i === deals.length - 1;
-      if (deals[i]) history.replaceState(null, "", location.pathname + location.search + "#deck/" + id + "/" + deals[i].code);
+      $("#prev").disabled = i === 0; $("#next").disabled = i === total - 1;
+      clearTimeout(seenT);
+      if (i === N) { $("#dTitle").textContent = "End of the catalogue"; $("#dSub").textContent = ""; $("#pos").textContent = ""; refreshProgress(); return; }
+      const d = deals[i];
+      if (L.all) {
+        const s = secById(d.section), k = s.deals.indexOf(d), st = seenStats();
+        $("#dTitle").textContent = s.title; $("#pos").textContent = `${k + 1} of ${s.deals.length}`;
+        $("#dSub").textContent = `Deal ${i + 1} of ${N} in the catalogue · ${st.seen} seen so far`;
+      } else $("#pos").textContent = `${i + 1} of ${N}`;
+      history.replaceState(null, "", location.pathname + location.search + "#deck/" + (L.all ? d.section : id) + "/" + d.code);
+      // Counts as seen once it has been on screen for a moment (not when flicking past).
+      seenT = setTimeout(() => {
+        if (cur !== i || isSeen(d.code)) return;
+        S.seen[d.code] = 1; save();
+        strip[i].classList.add("seen"); $$(".card")[i].classList.add("seen");
+        if (L.all) { const st = seenStats(); $("#dSub").textContent = `Deal ${i + 1} of ${N} in the catalogue · ${st.seen} seen so far`; }
+        refreshProgress();
+      }, 900);
+      refreshProgress();
     };
     const goTo = (i, smooth = true) => dk.scrollTo({ left: i * dk.clientWidth, behavior: smooth ? "smooth" : "auto" });
     dk.addEventListener("scroll", () => requestAnimationFrame(setPos), { passive: true });
@@ -359,12 +418,11 @@
     dk.addEventListener("click", onCardClick);
     dk.addEventListener("change", onCardChange);
     requestAnimationFrame(() => { goTo(start, false); setPos(); });
-    if (!sessionStorage.getItem("cnsf-hint") && deals.length > 1) {
+    if (!sessionStorage.getItem("cnsf-hint") && N > 1) {
       sessionStorage.setItem("cnsf-hint", "1");
-      const h = document.createElement("div"); h.className = "swipe-hint"; h.textContent = "Swipe left or right for more deals"; $(".deck-wrap").appendChild(h);
+      const h = document.createElement("div"); h.className = "swipe-hint"; h.textContent = "Swipe to turn the page: the whole catalogue flows on"; $(".deck-wrap").appendChild(h);
       setTimeout(() => h.remove(), 2800);
     }
-    // keyboard support for desktop demos
     document.onkeydown = e => { if (!$("#deck")) return; if (e.key === "ArrowRight") goTo(cur + 1); if (e.key === "ArrowLeft") goTo(cur - 1); };
   }
 
@@ -387,11 +445,11 @@
     const facts = multi
       ? `<div class="facts"><span><b>${d.items.length} varieties</b></span><span>Shelf: <b>${d.items[0].shelf.qty} of each</b></span><span>Trolley: <b>${d.items[0].trolley.qty} of each</b></span></div>`
       : `<div class="facts"><span>Size <b>${esc(it.size)}</b></span>${it.flowering ? `<span>Flowers <b>${esc(it.flowering.replace("-", " – "))}</b></span>` : `<span>Foliage / evergreen</span>`}<span>Normally <s>${gbp(it.normal)}</s></span><span>RRP <b>${gbp(it.rrp)}</b></span></div>`;
-    const vars = multi ? `<div class="vars">${d.items.map(i => `<div><span>${esc(i.name)}</span><span>${esc(i.size)} · RRP ${gbp(i.rrp)}</span></div>`).join("")}</div>` : "";
+    const vars = multi ? `<div class="vars"><div class="vh"><span>Variety</span><span>Size</span><span>Cost shelf / trolley</span><span>RRP</span></div>${d.items.map(i => `<div><span>${esc(i.name)}</span><span>${esc(i.size)}</span><span>${gbp(i.shelf.price)} / ${gbp(i.trolley.price)}</span><span>${gbp(i.rrp)}</span></div>`).join("")}</div>` : "";
     return `<div class="card-in">
       <div class="photo"><div class="flags">${flags}</div>${photo}${credit}</div>
       <div class="info"><div class="info-top">
-        <div class="codes"><span class="badge code">${d.code}</span><span class="badge">${esc(secById(d.section).title)}</span></div>
+        <div class="codes"><span class="badge code">${d.code}</span><span class="badge">${esc(secById(d.section).title)}</span><span class="badge new-b">New to you</span><span class="badge seen-b">✓ Seen</span></div>
         <h2>${esc(d.title)}</h2>
         ${d.blurb ? `<p class="blurb">${esc(d.blurb)}</p>` : ""}
         ${facts}
@@ -417,14 +475,15 @@
       const c = tierCalc(d, tier), n = l[tier] || 0;
       if (!c) return `<div class="tier na"><span class="tn">${tier}</span><span class="tq">Not available on the shelf. Trolley only.</span></div>`;
       const multi = d.items.length > 1, it = d.items[0];
-      const qty = multi ? `${int(c.plants)} plants (${it[tier].qty} of each)` : qtyWords(it[tier].qty) + (/x/.test(it[tier].qty) ? ` · ${int(c.plants)} plants` : "");
+      const qty = multi ? `${int(c.plants)} plants · ${it[tier].qty} of each` : qtyWords(it[tier].qty) + (/x/.test(it[tier].qty) ? ` · ${int(c.plants)} plants` : "");
       const price = multi ? `${gbp(c.cost)} <small>a ${tier}</small>` : `${gbp(it[tier].price)} <small>each</small>`;
-      const total = multi ? `Avg ${gbp(c.cost / c.plants)} a plant` : `${gbp(c.cost)} a ${tier}`;
+      const total = multi ? `${int(c.plants)} plants` : `${gbp(c.cost)} a ${tier}`;
+      const figs = multi ? `<span class="figs"><span>Avg cost <b>${gbp(c.cost / c.plants)}</b></span><span>Avg RRP <b>${gbp(c.retail / c.plants)}</b></span><span>Sells for <b>${gbp(c.retail)}</b></span><span>Profit <b>${gbp(c.cash)}</b> · <b class="${mClass(c.pct)}">${pctTxt(c.pct)}</b></span></span>` : "";
       return `<div class="tier${n ? " active" : ""}">
         <span class="tn">${tier === "shelf" ? "Shelf deal" : "Trolley deal"}</span>
         <span class="tq">${qty}</span>
         <span class="tp">${price}</span>
-        <span class="tt">${total} · <span class="${mClass(c.pct)}">${pctTxt(c.pct)} margin</span></span>
+        ${multi ? figs : `<span class="tt">${total} · <span class="${mClass(c.pct)}">${pctTxt(c.pct)} margin</span></span>`}
         ${tier === "trolley" && shelfC ? `<span class="nudge">Best value: ${gbp(shelfC.cost / shelfC.plants - c.cost / c.plants)} less a plant, +${Math.round((c.pct - shelfC.pct) * 1000) / 10} pts margin</span>` : ""}
         ${n ? `<div class="stepper"><button data-act="dec" data-tier="${tier}" aria-label="One fewer ${tier}">−</button><span class="n">${n}<small>${tier}${n > 1 ? (tier === "shelf" ? "s" : "s") : ""}</small></span><button data-act="inc" data-tier="${tier}" aria-label="One more ${tier}">+</button></div>`
           : `<button class="add-btn" data-act="inc" data-tier="${tier}">Add a ${tier}</button>`}
@@ -524,7 +583,7 @@
     app.innerHTML = `<section class="screen no-bar">${topbar("Your order", esc(CUST.name), "#contents")}
       <div class="order">
         <div>
-          <div class="panel"><h2>Deals</h2>
+          <div class="panel"><h2>Deals</h2>${(st => st.left ? `<div class="unseen-note"><span>You haven't looked at <b>${st.left} of ${st.total}</b> deals yet. Have a look before you confirm?</span><a class="btn" href="#deck/${firstUnseen().section}/${firstUnseen().code}">Show me</a></div>` : "")(seenStats())}
             ${t.lines ? linesHTML : `<p class="hint">Nothing added yet.</p><a class="btn" href="#contents">Browse the deals</a>`}
           </div>
           <div class="panel"><h2>Delivery weeks</h2><p class="hint">Tick every week you'd like this same order delivered. Order by the Thursday before.</p>
